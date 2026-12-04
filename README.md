@@ -15,6 +15,16 @@ Speak in one language and hear it in another. Talk is a phone-first web app you 
 - Copy and share buttons, adjustable voice speed, and a typing mode.
 - **Installable.** The app shell is cached so it opens even with a bad signal.
 
+## Which browser?
+
+Voice input uses the browser's own speech recognition:
+
+- ✅ **Chrome** (Android) and **Safari** (iPhone) work.
+- ❌ **Brave** blocks speech recognition. Talk detects Brave and offers a one-tap **Open in Chrome** button.
+- On iPhone, if the home-screen icon won't hear you, open the link in Safari itself.
+
+**Tip:** after pressing the mic, wait for the short buzz (or "Go ahead") before you start talking. The first half-second is the phone switching the mic on.
+
 ## Install on your phone
 
 - **Android (Chrome):** open the link, tap ⋮ → **Add to Home screen** / **Install app**.

@@ -58,8 +58,13 @@ async function translate(text,from,to){
   for(const c of chunks(text)){
     let url=`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c.trim())}&langpair=${encodeURIComponent(f)}|${encodeURIComponent(t)}`;
     if(S.email)url+='&de='+encodeURIComponent(S.email);
-    const r=await fetch(url);
-    if(!r.ok)throw new Error('net');
+    let r;
+    for(let attempt=0;attempt<2;attempt++){
+      const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),6000);
+      try{r=await fetch(url,{signal:ac.signal});clearTimeout(tm);if(r.ok)break}catch{clearTimeout(tm)}
+      r=null;
+    }
+    if(!r)throw new Error('net');
     const d=await r.json();
     const out=d&&d.responseData&&d.responseData.translatedText;
     if(d.responseStatus==429||/MYMEMORY WARNING/i.test(out||''))throw new Error('quota');
@@ -100,15 +105,20 @@ const GRACE_MS=400; // keep listening this long after the button is released
 /* Push-to-talk session. start() on press, release() on let-go.
    release() hands back the text heard so far IMMEDIATELY (final + in-progress words),
    so translation starts the instant the button comes up. */
-function pushToTalk(langName,{onText,onRelease,onEnd}){
-  if(!SR)return null;
+function pushToTalk(langName,{onText,onRelease,onEnd,onReady,onFail}){
+  if(!SR||voiceBroken)return null;
   if(ptt)ptt.cancel();
-  let rec=null,holding=true,done=false,acc='',interim='',lastErr='';
+  let rec=null,holding=true,done=false,acc='',interim='',fatal='',restarts=0,ready=false,heardAudio=false;
   const text=()=>(acc+' '+interim).replace(/\s+/g,' ').trim();
-  const finish=t=>{if(done)return;done=true;if(ptt===s)ptt=null;onEnd&&onEnd();onRelease(t)};
+  const finish=t=>{if(done)return;done=true;clearTimeout(watchdog);if(ptt===s)ptt=null;onEnd&&onEnd();onRelease(t)};
+  const fail=reason=>{if(done)return;done=true;holding=false;clearTimeout(watchdog);try{rec&&rec.abort()}catch{};if(ptt===s)ptt=null;onEnd&&onEnd();onFail&&onFail(reason)};
+  // If the mic never actually turns on, say so instead of silently doing nothing.
+  const watchdog=setTimeout(()=>{if(!heardAudio&&!done)fail('no-audio')},4000);
   function begin(){
     rec=new SR();rec.lang=byName(langName).loc;rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;
+    rec.onaudiostart=()=>{heardAudio=true;if(!ready){ready=true;onReady&&onReady()}};
     rec.onresult=e=>{
+      heardAudio=true;if(!ready){ready=true;onReady&&onReady()}
       let tmp='';
       for(let i=e.resultIndex;i<e.results.length;i++){
         const r=e.results[i];
@@ -117,14 +127,15 @@ function pushToTalk(langName,{onText,onRelease,onEnd}){
       interim=tmp.trim();
       onText(acc,interim);
     };
-    rec.onerror=e=>{lastErr=e.error;
-      if(e.error==='not-allowed'||e.error==='service-not-allowed'){holding=false;toast('Microphone blocked — allow it in your browser settings')}
-      else if(e.error==='network')toast('Voice recognition needs an internet connection');
+    rec.onerror=e=>{
+      if(['not-allowed','service-not-allowed','network','audio-capture','language-not-supported'].includes(e.error))fatal=e.error;
     };
     rec.onend=()=>{
-      // Some phones end recognition on short pauses — keep going while the button is held.
-      if(holding&&!done&&lastErr!=='not-allowed'&&lastErr!=='service-not-allowed'){acc=text();interim='';lastErr='';try{begin()}catch{}return}
-      if(!holding)finish(text());
+      if(done)return;
+      if(fatal){fail(fatal);return}
+      // Some phones end recognition on short pauses — keep going while the button is held (but never loop forever).
+      if(holding&&restarts<8){restarts++;acc=text();interim='';try{begin()}catch{fail('start')}return}
+      finish(text());
     };
     rec.start();
   }
@@ -137,16 +148,42 @@ function pushToTalk(langName,{onText,onRelease,onEnd}){
         const t=text();
         try{rec&&rec.stop()}catch{}
         if(t){finish(t);return}
-        // Still nothing heard: give the recognizer a moment longer to catch up.
-        setTimeout(()=>finish(text()),1000);
+        setTimeout(()=>{if(!done)finish(text())},1000);
       },GRACE_MS);
     },
-    cancel(){holding=false;done=true;try{rec&&rec.abort()}catch{};if(ptt===s)ptt=null;onEnd&&onEnd()}
+    cancel(){holding=false;done=true;clearTimeout(watchdog);try{rec&&rec.abort()}catch{};if(ptt===s)ptt=null;onEnd&&onEnd()}
   };
-  try{begin()}catch{return null}
+  try{begin()}catch{clearTimeout(watchdog);return null}
   ptt=s;
   return s;
 }
+
+/* ---------------- "voice isn't working here" help ---------------- */
+const isBrave=!!(navigator.brave&&typeof navigator.brave.isBrave==='function');
+const isAndroid=/Android/i.test(navigator.userAgent);
+const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+const inStandalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+let voiceBroken=false;
+function chromeLink(){
+  const u=location.href.replace(/^https?:\/\//,'');
+  return isAndroid?`intent://${u}#Intent;scheme=https;package=com.android.chrome;end`:location.href;
+}
+function showVoiceHelp(reason){
+  const b=$('banner'),msg=$('bannerMsg'),go=$('bannerGo');
+  let t;
+  if(reason==='brave'||(reason==='network'&&isBrave)){voiceBroken=true;t='Brave blocks voice recognition, so the mic can’t hear you here. Open Talk in Chrome — everything else is the same.'}
+  else if(reason==='not-allowed'||reason==='service-not-allowed'){t=isIOS?'The mic is blocked. On iPhone: Settings → Safari → Microphone → Allow, and Settings → Privacy → Speech Recognition → Safari on.':'The mic is blocked. Tap the lock/ⓘ icon next to the address bar → Permissions → Microphone → Allow.'}
+  else if(reason==='network'){t='Voice recognition couldn’t reach its server. Check your signal, or open Talk in Chrome.'}
+  else if(reason==='audio-capture'){t='No microphone found — another app may be using it. Close other apps that use the mic and try again.'}
+  else if(reason==='language-not-supported'){t='Your phone can’t listen in this language. Pick another “From” language or download it in your phone’s voice settings.'}
+  else if(reason==='no-audio'){t=isIOS&&inStandalone?'The mic didn’t start. On iPhone, voice input works best in Safari itself — open the link in Safari instead of the home-screen icon.':isBrave?'The mic didn’t start — Brave blocks voice recognition. Open Talk in Chrome.':'The mic didn’t start. Make sure microphone access is allowed for this site, then hold the button again.'}
+  else t='Voice input isn’t working in this browser. Open Talk in Chrome (Android) or Safari (iPhone), or tap Type to enter text.';
+  msg.textContent=t;
+  const offerChrome=(isBrave||reason==='network'||reason==='unsupported')&&!isIOS;
+  go.hidden=!offerChrome;go.href=chromeLink();
+  b.hidden=false;
+}
+$('bannerX')&&($('bannerX').onclick=()=>{$('banner').hidden=true});
 function stopListening(){if(ptt)ptt.cancel()}
 
 /* Wire a button so holding it talks and letting go translates. */
@@ -231,11 +268,13 @@ holdToTalk(orb,{
     soloPTT=pushToTalk(S.from,{
       onText:(f,i)=>{showSaid(f,i);pretranslate((f+' '+i).trim(),S.from,S.to)},
       onRelease:t=>{showSaid(t);if(t)runTranslate(t);else toast('Didn’t catch that — hold and talk')},
-      onEnd:()=>{document.body.classList.remove('listening');hint.textContent=HOLD_HINT}
+      onEnd:()=>{document.body.classList.remove('listening','ready');hint.textContent=HOLD_HINT},
+      onReady:()=>{document.body.classList.add('ready');buzz(25);hint.textContent=`Go ahead — listening in ${S.from}`},
+      onFail:r=>{showSaid('');showVoiceHelp(r)}
     });
-    if(!soloPTT){toggleTyping(true);toast('Voice input isn’t supported here — type instead');return}
+    if(!soloPTT){showVoiceHelp(voiceBroken?'brave':'unsupported');return}
     showSaid('');document.body.classList.add('listening');
-    hint.textContent=`Listening in ${S.from}… let go to translate`;
+    hint.textContent='Starting mic… wait for the buzz';
   },
   up(){buzz(8);if(soloPTT){soloPTT.release();soloPTT=null}}
 });
@@ -328,10 +367,12 @@ document.querySelectorAll('.duo-mic').forEach(btn=>{
             S.hist=[{id:Date.now(),src:f,out:t,from:S[who],to:S[other],saved:false},...S.hist].slice(0,100);store.set('hist',S.hist);renderHist();
           }catch(e){out.textContent='Couldn’t translate — try again';toast(e.message==='quota'?'Daily free limit reached':'Translation failed')}
         },
-        onEnd:()=>btn.classList.remove('on')
+        onEnd:()=>btn.classList.remove('on','ready'),
+        onReady:()=>{btn.classList.add('ready');buzz(25);sub.textContent='Go ahead — talk now'},
+        onFail:r=>{sub.textContent='';showVoiceHelp(r)}
       });
-      if(!session){toast('Voice input isn’t supported in this browser — try Chrome or Safari');return}
-      btn.classList.add('on');sub.textContent='Listening… let go to translate';
+      if(!session){showVoiceHelp(voiceBroken?'brave':'unsupported');return}
+      btn.classList.add('on');sub.textContent='Starting mic…';
     },
     up(){buzz(8);if(session){session.release();session=null}}
   });
@@ -376,6 +417,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheets()});
 /* ---------------- boot ---------------- */
 paintPills();renderHist();
 if(store.get('mode','solo')==='duo')setMode(true);
-hint.textContent=SR?HOLD_HINT:'Voice input needs Chrome or Safari — tap Type above';
+if(isBrave)showVoiceHelp('brave');else if(!SR)showVoiceHelp('unsupported');
+hint.textContent=SR&&!voiceBroken?HOLD_HINT:'Voice input needs Chrome or Safari — tap Type above';
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
