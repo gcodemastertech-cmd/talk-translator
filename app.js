@@ -95,6 +95,7 @@ function say(text,langName,{slow=false,btn=null}={}){
 /* ---------------- speech input ---------------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let ptt=null; // the one active push-to-talk session
+const GRACE_MS=400; // keep listening this long after the button is released
 
 /* Push-to-talk session. start() on press, release() on let-go.
    release() hands back the text heard so far IMMEDIATELY (final + in-progress words),
@@ -130,11 +131,15 @@ function pushToTalk(langName,{onText,onRelease,onEnd}){
   const s={
     release(){
       if(!holding)return;holding=false;
-      const t=text();
-      try{rec&&rec.stop()}catch{}
-      if(t){finish(t);return}
-      // Let go before any words came back: wait a moment for the recognizer to catch up.
-      setTimeout(()=>finish(text()),1200);
+      // Grace period: keep listening a beat after let-go so the last word isn't clipped.
+      setTimeout(()=>{
+        if(done)return;
+        const t=text();
+        try{rec&&rec.stop()}catch{}
+        if(t){finish(t);return}
+        // Still nothing heard: give the recognizer a moment longer to catch up.
+        setTimeout(()=>finish(text()),1000);
+      },GRACE_MS);
     },
     cancel(){holding=false;done=true;try{rec&&rec.abort()}catch{};if(ptt===s)ptt=null;onEnd&&onEnd()}
   };
