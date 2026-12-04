@@ -105,6 +105,7 @@ body.busy .bridge span:nth-child(3n){animation-delay:-.6s}
 
 /* ---------- mic orb ---------- */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;flex-direction:column;align-items:center;padding:24px 0 calc(var(--safe-b) + 14px);background:linear-gradient(transparent,var(--bg) 45%);pointer-events:none}
+.orb,.duo-mic{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .orb{pointer-events:auto;position:relative;width:92px;height:92px;border-radius:50%}
 .orb .core{position:absolute;inset:0;border-radius:50%;background:var(--hot);display:grid;place-items:center;color:#fff;box-shadow:0 16px 40px -8px rgba(255,90,60,.8),inset 0 -6px 14px rgba(120,20,0,.35),inset 0 4px 10px rgba(255,255,255,.35);transition:transform .25s}
 .orb:active .core{transform:scale(.92)}
@@ -113,6 +114,7 @@ body.busy .bridge span:nth-child(3n){animation-delay:-.6s}
 .eq i{width:5px;height:10px;border-radius:5px;background:#fff;animation:bar .7s ease-in-out infinite}
 .eq i:nth-child(2){animation-delay:-.2s}.eq i:nth-child(3){animation-delay:-.45s}.eq i:nth-child(4){animation-delay:-.1s}.eq i:nth-child(5){animation-delay:-.35s}
 .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--coral);opacity:0}
+body.listening .orb .core{transform:scale(1.12);box-shadow:0 0 0 10px rgba(255,90,60,.18),0 20px 50px -6px rgba(255,90,60,.9)}
 body.listening .mic-ic{display:none}
 body.listening .eq{display:flex}
 body.listening .ring{animation:ripple 1.8s ease-out infinite}
@@ -133,6 +135,8 @@ body.listening .r2{animation-delay:.6s}body.listening .r3{animation-delay:1.2s}
 .duo-sub{margin:0;color:var(--mut);font-size:14px;min-height:21px}
 .duo-mic{justify-self:center;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--hot);box-shadow:0 12px 30px -8px rgba(255,90,60,.8);position:relative}
 .them .duo-mic{background:var(--cool);color:#04161a;box-shadow:0 12px 30px -8px rgba(24,212,196,.7)}
+.duo-mic.on{transform:scale(1.12)}
+.duo-mic{transition:transform .2s}
 .duo-mic svg{width:30px;height:30px}
 .duo-mic.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid currentColor;animation:ripple 1.4s ease-out infinite}
 .me .duo-mic.on::after{border-color:var(--coral)}

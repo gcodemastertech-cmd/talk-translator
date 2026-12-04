@@ -6,9 +6,10 @@ Speak in one language and hear it in another. Talk is a phone-first web app you 
 
 ## Features
 
-- **Tap the orb and talk.** Your words appear live as you speak and get translated as soon as you stop.
+- **Push to talk.** Hold the orb and speak. Your words appear live, and when you let go the translation shows up and is spoken right away. It translates in the background while you talk, so the result is usually ready the moment you release.
+- **Never talks over you.** Pressing the mic stops any playback, and nothing is spoken while the button is held.
 - **Hear it out loud.** Translations play back in a native voice, with a **Slow** button for tricky phrases.
-- **Conversation mode.** Set the phone between two people. Each person gets their own mic and language, and the top half shows upside-down so the other person can read it.
+- **Conversation mode.** Set the phone between two people. Each person holds their own mic and has their own language, and the top half shows upside-down so the other person can read it.
 - **36 languages** to search, with native names and a one-tap swap.
 - **Phrasebook.** Star any translation to save it. Recent translations stay on the device and replay with a tap.
 - Copy and share buttons, adjustable voice speed, and a typing mode.

@@ -35,7 +35,7 @@ function buzz(ms=12){try{navigator.vibrate&&navigator.vibrate(ms)}catch{}}
 const S = {
   from: store.get('from','English'), to: store.get('to','Spanish'),
   me: store.get('me','English'), them: store.get('them','Spanish'),
-  auto: store.get('auto',true), instant: store.get('instant',true),
+  auto: store.get('auto',true),
   rate: store.get('rate',1), email: store.get('email',''),
   hist: store.get('hist',[]), tab: 'recent', last: null
 };
@@ -81,6 +81,7 @@ function pickVoice(loc){
 }
 function say(text,langName,{slow=false,btn=null}={}){
   if(!('speechSynthesis' in window)){toast('Your browser can’t speak out loud');return}
+  if(ptt)return; // never talk over someone who is holding the mic
   speechSynthesis.cancel();
   const lang=byName(langName),u=new SpeechSynthesisUtterance(text);
   u.lang=lang.loc;const v=pickVoice(lang.loc);if(v)u.voice=v;
@@ -93,30 +94,84 @@ function say(text,langName,{slow=false,btn=null}={}){
 
 /* ---------------- speech input ---------------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,recOwner=null;
-function listen(langName,{onPartial,onFinal,onEnd}){
-  if(!SR)return false;
-  stopListening();
-  rec=new SR();rec.lang=byName(langName).loc;rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;
-  let finalText='';
-  rec.onresult=e=>{
-    let interim='';
-    for(let i=e.resultIndex;i<e.results.length;i++){
-      const r=e.results[i];
-      if(r.isFinal)finalText+=(finalText?' ':'')+r[0].transcript.trim();else interim+=r[0].transcript;
-    }
-    onPartial(finalText,interim);
+let ptt=null; // the one active push-to-talk session
+
+/* Push-to-talk session. start() on press, release() on let-go.
+   release() hands back the text heard so far IMMEDIATELY (final + in-progress words),
+   so translation starts the instant the button comes up. */
+function pushToTalk(langName,{onText,onRelease,onEnd}){
+  if(!SR)return null;
+  if(ptt)ptt.cancel();
+  let rec=null,holding=true,done=false,acc='',interim='',lastErr='';
+  const text=()=>(acc+' '+interim).replace(/\s+/g,' ').trim();
+  const finish=t=>{if(done)return;done=true;if(ptt===s)ptt=null;onEnd&&onEnd();onRelease(t)};
+  function begin(){
+    rec=new SR();rec.lang=byName(langName).loc;rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;
+    rec.onresult=e=>{
+      let tmp='';
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r=e.results[i];
+        if(r.isFinal)acc+=(acc?' ':'')+r[0].transcript.trim();else tmp+=r[0].transcript;
+      }
+      interim=tmp.trim();
+      onText(acc,interim);
+    };
+    rec.onerror=e=>{lastErr=e.error;
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){holding=false;toast('Microphone blocked — allow it in your browser settings')}
+      else if(e.error==='network')toast('Voice recognition needs an internet connection');
+    };
+    rec.onend=()=>{
+      // Some phones end recognition on short pauses — keep going while the button is held.
+      if(holding&&!done&&lastErr!=='not-allowed'&&lastErr!=='service-not-allowed'){acc=text();interim='';lastErr='';try{begin()}catch{}return}
+      if(!holding)finish(text());
+    };
+    rec.start();
+  }
+  const s={
+    release(){
+      if(!holding)return;holding=false;
+      const t=text();
+      try{rec&&rec.stop()}catch{}
+      if(t){finish(t);return}
+      // Let go before any words came back: wait a moment for the recognizer to catch up.
+      setTimeout(()=>finish(text()),1200);
+    },
+    cancel(){holding=false;done=true;try{rec&&rec.abort()}catch{};if(ptt===s)ptt=null;onEnd&&onEnd()}
   };
-  rec.onerror=e=>{
-    if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('Microphone blocked — allow it in your browser settings');
-    else if(e.error==='no-speech')toast('Didn’t catch that — try again');
-    else if(e.error==='network')toast('Voice recognition needs an internet connection');
-  };
-  rec.onend=()=>{const r=rec;rec=null;onEnd&&onEnd();if(r)onFinal(finalText)};
-  try{rec.start()}catch{rec=null;return false}
-  return true;
+  try{begin()}catch{return null}
+  ptt=s;
+  return s;
 }
-function stopListening(){if(rec){try{rec.stop()}catch{}}}
+function stopListening(){if(ptt)ptt.cancel()}
+
+/* Wire a button so holding it talks and letting go translates. */
+function holdToTalk(btn,{down,up}){
+  let active=false;
+  const start=e=>{if(active)return;if(e.button>0)return;e.preventDefault();active=true;try{btn.setPointerCapture(e.pointerId)}catch{};down()};
+  const stop=e=>{if(!active)return;e&&e.preventDefault();active=false;up()};
+  btn.addEventListener('pointerdown',start);
+  btn.addEventListener('pointerup',stop);
+  btn.addEventListener('pointercancel',stop);
+  btn.addEventListener('lostpointercapture',stop);
+  btn.addEventListener('contextmenu',e=>e.preventDefault());
+  btn.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat&&!active){e.preventDefault();active=true;down()}});
+  btn.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')stop(e)});
+  btn.addEventListener('click',e=>e.preventDefault());
+}
+
+/* Translate ahead while the person is still talking, so the result is ready on release. */
+const tcache=new Map();
+function cachedTranslate(text,from,to){
+  const k=from+'|'+to+'|'+text.toLowerCase();
+  if(!tcache.has(k)){const p=translate(text,from,to);tcache.set(k,p);p.catch(()=>tcache.delete(k));if(tcache.size>200)tcache.delete(tcache.keys().next().value)}
+  return tcache.get(k);
+}
+let preT=null;
+function pretranslate(text,from,to){
+  clearTimeout(preT);
+  if(!text||text.length<2)return;
+  preT=setTimeout(()=>cachedTranslate(text,from,to).catch(()=>{}),350);
+}
 
 /* ---------------- solo mode UI ---------------- */
 const said=$('said'),typed=$('typed'),result=$('result'),orb=$('orb'),hint=$('hint');
@@ -132,7 +187,7 @@ function paintPills(){
 }
 function showSaid(finalText,interim=''){
   current=(finalText+' '+interim).trim();
-  if(!current){said.innerHTML='<span class="ph">Tap the orb and start talking…</span>';$('clearBtn').hidden=true;return}
+  if(!current){said.innerHTML='<span class="ph">Hold the orb and talk…</span>';$('clearBtn').hidden=true;return}
   said.innerHTML=finalText.split(/\s+/).filter(Boolean).map(w=>`<span class="w">${esc(w)}</span>`).join(' ')+(interim?` <span class="live">${esc(interim)}</span>`:'');
   $('clearBtn').hidden=false;
 }
@@ -147,7 +202,7 @@ async function runTranslate(text){
   text=(text||'').trim();if(!text)return;
   document.body.classList.add('busy');$('spin').hidden=false;
   try{
-    const out=await translate(text,S.from,S.to);
+    const out=await cachedTranslate(text,S.from,S.to);
     const item={id:Date.now(),src:text,out,from:S.from,to:S.to,saved:false};
     const dupe=S.hist.find(h=>h.src===text&&h.to===S.to&&h.from===S.from);
     if(dupe)item.saved=dupe.saved;
@@ -160,20 +215,24 @@ async function runTranslate(text){
   }finally{document.body.classList.remove('busy');$('spin').hidden=true}
 }
 
-orb.addEventListener('click',()=>{
-  buzz();
-  if(rec&&recOwner==='solo'){stopListening();return}
-  if(typing)toggleTyping(false);
-  speechSynthesis&&speechSynthesis.cancel();
-  recOwner='solo';
-  const ok=listen(S.from,{
-    onPartial:(f,i)=>showSaid(f,i),
-    onFinal:f=>{showSaid(f);if(S.instant&&f.trim())runTranslate(f);else if(f.trim())hint.textContent='Tap Translate… or just tap the orb again'},
-    onEnd:()=>{document.body.classList.remove('listening');orb.setAttribute('aria-label','Start talking');hint.textContent='Tap to talk'}
-  });
-  if(!ok){toggleTyping(true);toast('Voice input isn’t supported here — use your keyboard’s mic key');return}
-  showSaid('');document.body.classList.add('listening');orb.setAttribute('aria-label','Stop talking');
-  hint.textContent=`Listening in ${S.from}… tap to finish`;
+const HOLD_HINT='Hold to talk · let go to translate';
+let soloPTT=null;
+holdToTalk(orb,{
+  down(){
+    buzz(15);
+    try{speechSynthesis.cancel()}catch{}
+    document.querySelectorAll('.act.playing').forEach(b=>b.classList.remove('playing'));
+    if(typing)toggleTyping(false);
+    soloPTT=pushToTalk(S.from,{
+      onText:(f,i)=>{showSaid(f,i);pretranslate((f+' '+i).trim(),S.from,S.to)},
+      onRelease:t=>{showSaid(t);if(t)runTranslate(t);else toast('Didn’t catch that — hold and talk')},
+      onEnd:()=>{document.body.classList.remove('listening');hint.textContent=HOLD_HINT}
+    });
+    if(!soloPTT){toggleTyping(true);toast('Voice input isn’t supported here — type instead');return}
+    showSaid('');document.body.classList.add('listening');
+    hint.textContent=`Listening in ${S.from}… let go to translate`;
+  },
+  up(){buzz(8);if(soloPTT){soloPTT.release();soloPTT=null}}
 });
 
 function toggleTyping(on){
@@ -241,33 +300,37 @@ $('tabSolo').onclick=()=>setMode(false);$('tabDuo').onclick=()=>setMode(true);
 
 /* ---------------- conversation mode ---------------- */
 document.querySelectorAll('.duo-text').forEach(p=>p.classList.add('idle'));
-document.querySelectorAll('.duo-mic').forEach(btn=>btn.addEventListener('click',()=>{
-  buzz();
+document.querySelectorAll('.duo-mic').forEach(btn=>{
   const who=btn.dataset.mic,other=who==='me'?'them':'me';
-  if(rec&&recOwner===who){stopListening();return}
-  speechSynthesis&&speechSynthesis.cancel();
-  recOwner=who;
   const sub=document.querySelector(`[data-in="${who}"]`);
-  const ok=listen(S[who],{
-    onPartial:(f,i)=>{sub.textContent=(f+' '+i).trim()},
-    onFinal:async f=>{
-      if(!f.trim())return;
-      sub.textContent=f;
-      const out=document.querySelector(`[data-out="${other}"]`);
-      out.classList.remove('idle');out.textContent='…';
-      try{
-        const t=await translate(f,S[who],S[other]);
-        out.textContent=t;
-        const mine=document.querySelector(`[data-out="${who}"]`);mine.classList.remove('idle');mine.textContent=f;
-        say(t,S[other]);
-        S.hist=[{id:Date.now(),src:f,out:t,from:S[who],to:S[other],saved:false},...S.hist].slice(0,100);store.set('hist',S.hist);renderHist();
-      }catch(e){out.textContent='Couldn’t translate — try again';toast(e.message==='quota'?'Daily free limit reached':'Translation failed')}
+  let session=null;
+  holdToTalk(btn,{
+    down(){
+      buzz(15);
+      try{speechSynthesis.cancel()}catch{}
+      session=pushToTalk(S[who],{
+        onText:(f,i)=>{const t=(f+' '+i).trim();sub.textContent=t;pretranslate(t,S[who],S[other])},
+        onRelease:async f=>{
+          if(!f){sub.textContent='Didn’t catch that — hold and talk';return}
+          sub.textContent=f;
+          const out=document.querySelector(`[data-out="${other}"]`);
+          out.classList.remove('idle');out.textContent='…';
+          try{
+            const t=await cachedTranslate(f,S[who],S[other]);
+            out.textContent=t;
+            const mine=document.querySelector(`[data-out="${who}"]`);mine.classList.remove('idle');mine.textContent=f;
+            say(t,S[other]);
+            S.hist=[{id:Date.now(),src:f,out:t,from:S[who],to:S[other],saved:false},...S.hist].slice(0,100);store.set('hist',S.hist);renderHist();
+          }catch(e){out.textContent='Couldn’t translate — try again';toast(e.message==='quota'?'Daily free limit reached':'Translation failed')}
+        },
+        onEnd:()=>btn.classList.remove('on')
+      });
+      if(!session){toast('Voice input isn’t supported in this browser — try Chrome or Safari');return}
+      btn.classList.add('on');sub.textContent='Listening… let go to translate';
     },
-    onEnd:()=>btn.classList.remove('on')
+    up(){buzz(8);if(session){session.release();session=null}}
   });
-  if(!ok){toast('Voice input isn’t supported in this browser — try Chrome or Safari');return}
-  btn.classList.add('on');sub.textContent='Listening…';
-}));
+});
 
 /* ---------------- language sheet ---------------- */
 let pickSide=null;
@@ -293,12 +356,11 @@ document.querySelectorAll('.lang-pill').forEach(b=>b.addEventListener('click',()
 
 /* ---------------- settings ---------------- */
 $('openSettings').onclick=()=>{
-  $('setAuto').checked=S.auto;$('setInstant').checked=S.instant;$('setRate').value=S.rate;$('rateVal').textContent=(+S.rate).toFixed(1)+'×';$('setEmail').value=S.email;
+  $('setAuto').checked=S.auto;$('setRate').value=S.rate;$('rateVal').textContent=(+S.rate).toFixed(1)+'×';$('setEmail').value=S.email;
   $('support').textContent=[SR?'✓ Voice input works in this browser':'✗ Voice input isn’t supported in this browser — typing still works','speechSynthesis' in window?'✓ Read-aloud works':'✗ Read-aloud isn’t supported'].join('  ·  ');
   $('setSheet').hidden=false;
 };
 $('setAuto').onchange=e=>{S.auto=e.target.checked;store.set('auto',S.auto)};
-$('setInstant').onchange=e=>{S.instant=e.target.checked;store.set('instant',S.instant)};
 $('setRate').oninput=e=>{S.rate=+e.target.value;$('rateVal').textContent=S.rate.toFixed(1)+'×';store.set('rate',S.rate)};
 $('setEmail').onchange=e=>{S.email=e.target.value.trim();store.set('email',S.email)};
 
@@ -309,6 +371,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheets()});
 /* ---------------- boot ---------------- */
 paintPills();renderHist();
 if(store.get('mode','solo')==='duo')setMode(true);
-if(!SR)hint.textContent='Tap to type — voice input needs Chrome or Safari';
+hint.textContent=SR?HOLD_HINT:'Voice input needs Chrome or Safari — tap Type above';
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

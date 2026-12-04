@@ -50,7 +50,7 @@
         <button class="txt-btn" id="clearBtn" hidden>Clear</button>
       </div>
     </div>
-    <div class="said" id="said"><span class="ph">Tap the orb and start talking…</span></div>
+    <div class="said" id="said"><span class="ph">Hold the orb and talk…</span></div>
     <textarea id="typed" rows="2" placeholder="Type something to translate" hidden></textarea>
   </section>
 
@@ -81,14 +81,14 @@
   </section>
 
   <div class="dock">
-    <button class="orb" id="orb" aria-label="Start talking">
+    <button class="orb" id="orb" aria-label="Hold to talk">
       <span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span>
       <span class="core">
         <svg class="mic-ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         <span class="eq"><i></i><i></i><i></i><i></i><i></i></span>
       </span>
     </button>
-    <p class="dock-hint" id="hint">Tap to talk</p>
+    <p class="dock-hint" id="hint">Hold to talk · let go to translate</p>
   </div>
 </main>
 
@@ -97,18 +97,18 @@
   <section class="half them" data-who="them">
     <div class="half-inner">
       <button class="lang-pill" data-side="them"><b class="code"></b><span class="name"></span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <p class="duo-text" data-out="them">Tap your mic and talk. I'll translate for the other person.</p>
+      <p class="duo-text" data-out="them">Hold your mic and talk. Let go and it translates out loud.</p>
       <p class="duo-sub" data-in="them"></p>
-      <button class="duo-mic" data-mic="them" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="duo-mic" data-mic="them" aria-label="Hold to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     </div>
   </section>
   <div class="duo-split"><span>Put the phone between you</span></div>
   <section class="half me" data-who="me">
     <div class="half-inner">
       <button class="lang-pill" data-side="me"><b class="code"></b><span class="name"></span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <p class="duo-text" data-out="me">Tap your mic and talk. The other person sees it upside-down on their side.</p>
+      <p class="duo-text" data-out="me">Hold your mic and talk. Let go and it translates out loud for the other person.</p>
       <p class="duo-sub" data-in="me"></p>
-      <button class="duo-mic" data-mic="me" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="duo-mic" data-mic="me" aria-label="Hold to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     </div>
   </section>
 </main>
@@ -131,7 +131,6 @@
     <div class="grab"></div>
     <h2 id="setTitle">Settings</h2>
     <label class="row"><span>Speak translations automatically</span><input type="checkbox" id="setAuto" class="switch"></label>
-    <label class="row"><span>Translate as soon as I stop talking</span><input type="checkbox" id="setInstant" class="switch"></label>
     <label class="row col"><span>Voice speed <b id="rateVal">1.0×</b></span><input type="range" id="setRate" min="0.6" max="1.4" step="0.1"></label>
     <label class="row col"><span>Email for a bigger free daily limit <small>(optional — raises the MyMemory limit from about 5,000 to 50,000 characters a day)</small></span><input type="email" id="setEmail" placeholder="you@example.com" autocomplete="email"></label>
     <p class="fine" id="support"></p>
