@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1a">
+<meta name="description" content="Talk and translate. Speak in one language, hear it in another.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Talk">
+<title>Talk — Voice Translator</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" width="34" height="34">
+    <span>Talk</span>
+  </div>
+  <nav class="seg" role="tablist" aria-label="Mode">
+    <button role="tab" id="tabSolo" aria-selected="true">Translate</button>
+    <button role="tab" id="tabDuo" aria-selected="false">Conversation</button>
+  </nav>
+  <button class="icon-btn" id="openSettings" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+
+<!-- ============ SOLO MODE ============ -->
+<main id="solo" class="view">
+  <div class="langbar">
+    <button class="lang-pill" id="fromBtn" data-side="from"><b class="code"></b><span class="name"></span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="swap" id="swap" aria-label="Swap languages"><svg viewBox="0 0 24 24"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></button>
+    <button class="lang-pill to" id="toBtn" data-side="to"><b class="code"></b><span class="name"></span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
+
+  <section class="glass in-card">
+    <div class="card-head"><span class="label" id="inLabel">You say</span>
+      <div class="mini">
+        <button class="txt-btn" id="typeBtn">Type</button>
+        <button class="txt-btn" id="clearBtn" hidden>Clear</button>
+      </div>
+    </div>
+    <div class="said" id="said"><span class="ph">Tap the orb and start talking…</span></div>
+    <textarea id="typed" rows="2" placeholder="Type something to translate" hidden></textarea>
+  </section>
+
+  <div class="bridge" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+
+  <section class="glass out-card" aria-live="polite">
+    <div class="card-head"><span class="label" id="outLabel">Translation</span><span class="spinner" id="spin" hidden></span></div>
+    <p class="result empty" id="result">Your translation lands here.</p>
+    <div class="actions">
+      <button class="act" id="playBtn" disabled><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span>Play</span></button>
+      <button class="act" id="slowBtn" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg><span>Slow</span></button>
+      <button class="act" id="copyBtn" disabled><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg><span>Copy</span></button>
+      <button class="act" id="shareBtn" disabled><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>Share</span></button>
+      <button class="act star" id="starBtn" disabled aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg><span>Save</span></button>
+    </div>
+  </section>
+
+  <section class="history">
+    <div class="hist-head">
+      <div class="seg small" role="tablist" aria-label="History">
+        <button role="tab" id="hRecent" aria-selected="true">Recent</button>
+        <button role="tab" id="hSaved" aria-selected="false">Saved</button>
+      </div>
+      <button class="txt-btn" id="wipeBtn" hidden>Clear</button>
+    </div>
+    <ul id="histList"></ul>
+    <p class="empty-note" id="histEmpty">Nothing here yet. Your translations will stack up here so you can replay them.</p>
+  </section>
+
+  <div class="dock">
+    <button class="orb" id="orb" aria-label="Start talking">
+      <span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span>
+      <span class="core">
+        <svg class="mic-ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <span class="eq"><i></i><i></i><i></i><i></i><i></i></span>
+      </span>
+    </button>
+    <p class="dock-hint" id="hint">Tap to talk</p>
+  </div>
+</main>
+
+<!-- ============ CONVERSATION MODE ============ -->
+<main id="duo" class="view" hidden>
+  <section class="half them" data-who="them">
+    <div class="half-inner">
+      <button class="lang-pill" data-side="them"><b class="code"></b><span class="name"></span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <p class="duo-text" data-out="them">Tap your mic and talk. I'll translate for the other person.</p>
+      <p class="duo-sub" data-in="them"></p>
+      <button class="duo-mic" data-mic="them" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    </div>
+  </section>
+  <div class="duo-split"><span>Put the phone between you</span></div>
+  <section class="half me" data-who="me">
+    <div class="half-inner">
+      <button class="lang-pill" data-side="me"><b class="code"></b><span class="name"></span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <p class="duo-text" data-out="me">Tap your mic and talk. The other person sees it upside-down on their side.</p>
+      <p class="duo-sub" data-in="me"></p>
+      <button class="duo-mic" data-mic="me" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    </div>
+  </section>
+</main>
+
+<!-- ============ LANGUAGE SHEET ============ -->
+<div class="sheet-wrap" id="langSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grab"></div>
+    <h2 id="sheetTitle">Choose language</h2>
+    <input id="langSearch" type="search" placeholder="Search languages" autocomplete="off">
+    <ul class="lang-list" id="langList"></ul>
+  </div>
+</div>
+
+<!-- ============ SETTINGS SHEET ============ -->
+<div class="sheet-wrap" id="setSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="grab"></div>
+    <h2 id="setTitle">Settings</h2>
+    <label class="row"><span>Speak translations automatically</span><input type="checkbox" id="setAuto" class="switch"></label>
+    <label class="row"><span>Translate as soon as I stop talking</span><input type="checkbox" id="setInstant" class="switch"></label>
+    <label class="row col"><span>Voice speed <b id="rateVal">1.0×</b></span><input type="range" id="setRate" min="0.6" max="1.4" step="0.1"></label>
+    <label class="row col"><span>Email for a bigger free daily limit <small>(optional — raises the MyMemory limit from about 5,000 to 50,000 characters a day)</small></span><input type="email" id="setEmail" placeholder="you@example.com" autocomplete="email"></label>
+    <p class="fine" id="support"></p>
+    <p class="fine">Translations by MyMemory. Speech uses your device's built-in voice recognition and voices. Your history stays on this device.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
